@@ -108,20 +108,16 @@ def today_alerts(bundle: dict) -> dict[str, dict]:
     return out
 
 
-def record_and_send(
-    session: Session,
-    bundle: dict | None = None,
-    send: Sender | None = None,
-    webhook: str | None = None,
-    now: datetime | None = None,
-) -> str:
-    """Store today's alerts and send the new ones. Returns a one-line summary for the job log."""
-    bundle = bundle or strategy_service.build_bundle(DataStore(session))
-    webhook = DISCORD_WEBHOOK_URL if webhook is None else webhook
-    send = send or (lambda payload: post_discord(payload, webhook))
-    now = now or datetime.now()
+NewAlert = tuple[str, dict, str, StrategySignal]  # (target, alert, ISO day, its row)
 
-    pending: list[tuple[str, dict, str, StrategySignal]] = []
+
+def new_alerts(session: Session, bundle: dict) -> tuple[int, list[NewAlert]]:
+    """Record the latest trading day's 🔴 / 🟡 alerts in `strategy_signals` and return
+    (how many there are, the new ones). New = its key was not there on the previous trading day
+    (the key changes with the level or the day count). Shared by Discord and email
+    (plan/auth/SKILL.md §4.6); recording again on the same day changes nothing.
+    """
+    new: list[NewAlert] = []
     total = 0
     for tid, t in today_alerts(bundle).items():
         kinds = {a["kind"] for a in t["alerts"]}
@@ -147,9 +143,27 @@ def record_and_send(
                 session.add(row)
             row.level, row.key, row.price, row.title = a["level"], a["key"], t["close"], a["title"]
             row.lines = json.dumps(a["lines"], ensure_ascii=False) if a["lines"] else None
-            if row.sent_at is None and a["key"] not in prev_keys:
-                pending.append((tid, a, t["date"].isoformat(), row))
+            if a["key"] not in prev_keys:
+                new.append((tid, a, t["date"].isoformat(), row))
     session.flush()
+    return total, new
+
+
+def record_and_send(
+    session: Session,
+    bundle: dict | None = None,
+    send: Sender | None = None,
+    webhook: str | None = None,
+    now: datetime | None = None,
+) -> str:
+    """Store today's alerts and send the new ones. Returns a one-line summary for the job log."""
+    bundle = bundle or strategy_service.build_bundle(DataStore(session))
+    webhook = DISCORD_WEBHOOK_URL if webhook is None else webhook
+    send = send or (lambda payload: post_discord(payload, webhook))
+    now = now or datetime.now()
+
+    total, new = new_alerts(session, bundle)
+    pending = [x for x in new if x[3].sent_at is None]  # not on Discord yet
 
     if not webhook:
         return f"{total} alerts, {len(pending)} new, not sent (DISCORD_WEBHOOK_URL unset)"

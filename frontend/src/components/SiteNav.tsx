@@ -1,5 +1,6 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { NavLink } from "react-router-dom";
-import { BOARDS } from "../api";
+import { api, BOARDS } from "../api";
 import { canViewStrategy, isAdmin, useLogout, useMe } from "../auth";
 import { LoginButton } from "./LoginButton";
 
@@ -8,6 +9,11 @@ export function SiteNav() {
   const me = useMe();
   const logout = useLogout();
   const user = me.data?.user ?? null;
+  const qc = useQueryClient();
+  const setEmail = useMutation({
+    mutationFn: (on: boolean) => api.updateMe({ email_alerts: on }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
+  });
 
   return (
     <nav className="site-nav" aria-label="主選單">
@@ -43,6 +49,17 @@ export function SiteNav() {
                 {user.name ?? user.email}
               </span>
               {user.status === "pending" && <span className="status-tag status-pending">待審核</span>}
+              {canViewStrategy(user) && (
+                <label className="toggle" title="策略一出現新提示時寄信到你的 Gmail">
+                  <input
+                    type="checkbox"
+                    checked={user.email_alerts}
+                    disabled={setEmail.isPending}
+                    onChange={(e) => setEmail.mutate(e.target.checked)}
+                  />
+                  Email 通知
+                </label>
+              )}
               <button className="link-button small" onClick={() => void logout()}>
                 登出
               </button>

@@ -288,6 +288,7 @@ export const api = {
   me: () => get<Me>("/api/auth/me"),
   loginWithGoogle: (credential: string) => post<{ user: User }>("/api/auth/google", { credential }),
   logout: () => post<{ ok: boolean }>("/api/auth/logout"),
+  updateMe: (change: { email_alerts: boolean }) => post<{ user: User }>("/api/auth/me", change),
   adminUsers: () => get<{ users: AdminUser[] }>("/api/admin/users"),
   updateUser: (id: number, change: { status?: "active" | "disabled"; role?: Role }) =>
     post<{ user: AdminUser }>(`/api/admin/users/${id}`, change),

@@ -119,3 +119,10 @@ GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
 SESSION_DAYS = int(os.environ.get("SESSION_DAYS", "30"))
 # The session cookie is Secure (HTTPS only) unless this is 0 — set 0 for local http dev.
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "1").lower() not in ("0", "false", "no")
+
+# 策略一 email alerts (plan/auth/SKILL.md §4.6), sent through Gmail SMTP to every approved user.
+# GMAIL_APP_PASSWORD is an App Password (Google Account → Security → 2-Step Verification →
+# App passwords), not the account password. Both unset = no email.
+GMAIL_USER = os.environ.get("GMAIL_USER", "").strip()
+GMAIL_APP_PASSWORD = os.environ.get("GMAIL_APP_PASSWORD", "").replace(" ", "")
+MAIL_FROM_NAME = os.environ.get("MAIL_FROM_NAME", "市場溫度計 策略一").strip()

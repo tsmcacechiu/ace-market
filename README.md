@@ -80,6 +80,7 @@ launchctl start com.market.daily               # 立刻跑一次測試
 | `DISCORD_WEBHOOK_URL` | 後端 | 策略一的 Discord 推播（Webhook 網址，等同密碼，只放在 `.env` 和 Render）。沒設的話提示只記錄、不發送 |
 | `SITE_URL` | 後端 | 前端網址，Discord 提示的標題會連到該標的的頁面。`render.yaml` 已設為 `https://ace-market.vercel.app` |
 | `GOOGLE_CLIENT_ID` | 後端 | Google 登入用的 OAuth client ID（見下方「登入」）。沒設的話登入關閉，策略頁面沒有人看得到 |
+| `GMAIL_USER`、`GMAIL_APP_PASSWORD` | 後端 | 策略一 Email 通知（見下方「登入」）。應用程式密碼等同密碼，只放在 `.env` 和 Render。沒設的話不寄信 |
 | `COOKIE_SECURE` | 後端 | 預設 1（cookie 只走 HTTPS）。本機 http 開發要在 `backend/.env` 設 `0`，不然登入後 cookie 帶不回來 |
 
 ### 後端部署到 Render
@@ -111,6 +112,13 @@ launchctl start com.market.daily               # 立刻跑一次測試
 2. **Credentials → Create credentials → OAuth client ID** → Application type **Web application**。
 3. **Authorized JavaScript origins** 加 `https://ace-market.vercel.app` 和 `http://localhost:5173`（redirect URI 不用填）。
 4. 把 client ID（`xxx.apps.googleusercontent.com`）填到 Render 的 `GOOGLE_CLIENT_ID`，本機填在 `backend/.env`（本機另外加 `COOKIE_SECURE=0`）。
+
+**策略一 Email 通知**：每天 job 跑完，策略一有新的 🔴 / 🟡 提示時，寄一封信給每個「啟用」且沒有關掉通知的使用者（右上角「Email 通知」開關）。Discord 推播照舊，兩邊互不影響。
+
+1. 寄件的 Gmail 帳號開啟兩步驟驗證 → Google 帳戶「安全性」→「應用程式密碼」→ 建立一組（16 碼）。
+2. 填到 `backend/.env` 和 Render 的 `GMAIL_USER`、`GMAIL_APP_PASSWORD`。
+3. 確認寄得出去：`uv run python -m market.email_alerts --test 你的@gmail.com`（Render 上在 **Shell** 分頁執行；Render 免費方案可能擋寄信的連接埠，收不到信就要改用寄信 API）。
+4. `uv run python -m market.email_alerts --dry-run` 看今天會寄給誰、寄什麼（不寄、不記錄）。
 
 **把自己鎖在外面時**（管理員被停用 / 降級）：在 Supabase SQL editor 執行
 

@@ -19,7 +19,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from market.collectors import fred, multpl, twse, yahoo
-from market import notify, tw_prices
+from market import email_alerts, notify, strategy_service, tw_prices
 from market.config import (
     EXTRA_PRICE_SYMBOLS,
     FRED_SERIES,
@@ -250,7 +250,8 @@ def compute_metrics(session: Session, full: bool) -> str:
 
 
 def update_signals(session: Session, full: bool) -> str:
-    return notify.record_and_send(session)
+    bundle = strategy_service.build_bundle(DataStore(session))  # built once for Discord and email
+    return f"{notify.record_and_send(session, bundle)}; {email_alerts.send(session, bundle)}"
 
 
 STEPS: list[tuple[str, Callable[[Session, bool], str]]] = [

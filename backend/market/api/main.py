@@ -567,6 +567,10 @@ class GoogleLogin(BaseModel):
     credential: str
 
 
+class MySettings(BaseModel):
+    email_alerts: bool
+
+
 class UserUpdate(BaseModel):
     status: str | None = None
     role: str | None = None
@@ -607,6 +611,15 @@ def auth_logout(request: Request, response: Response, db: Session = Depends(auth
 @app.get("/api/auth/me")
 def auth_me(user: User | None = Depends(auth.current_user)) -> dict:
     return {"user": auth.user_dict(user) if user else None, "google_client_id": GOOGLE_CLIENT_ID or None}
+
+
+@app.post("/api/auth/me")
+def auth_update_me(body: MySettings, db: Session = Depends(auth.get_db), user: User = Depends(auth.require_member)) -> dict:
+    """The user's own settings: turn 策略一 email alerts on or off."""
+    user.email_alerts = body.email_alerts
+    db.commit()
+    log.info("user=%s email_alerts=%s", user.id, user.email_alerts)
+    return {"user": auth.user_dict(user)}
 
 
 @app.get("/api/admin/users")

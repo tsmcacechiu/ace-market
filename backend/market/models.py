@@ -99,3 +99,18 @@ class UserSession(Base):
     user_id: Mapped[int] = mapped_column(Integer, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class SignalEmail(Base):
+    """Which 策略一 alert already went to which user by email (plan/auth/SKILL.md §4.6).
+
+    Kept apart from `strategy_signals.sent_at` (Discord), so either channel failing never
+    affects the other, and a re-run only sends what did not go out.
+    """
+
+    __tablename__ = "signal_emails"
+    target: Mapped[str] = mapped_column(String, primary_key=True)
+    date: Mapped[date] = mapped_column(Date, primary_key=True)
+    kind: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sent_at: Mapped[datetime] = mapped_column(DateTime)

@@ -134,3 +134,13 @@ def test_logout_and_bad_input(db):
 def test_sign_in_disabled_without_client_id(db, monkeypatch):
     monkeypatch.setattr(main, "GOOGLE_CLIENT_ID", "")
     assert client().post("/api/auth/google", json={"credential": "alice"}).status_code == 503
+
+
+def test_email_alerts_switch(db):
+    a, _ = sign_in("alice")
+    b, _ = sign_in("bob")  # pending
+    r = a.post("/api/auth/me", json={"email_alerts": False})
+    assert r.status_code == 200 and r.json()["user"]["email_alerts"] is False
+    assert a.get("/api/auth/me").json()["user"]["email_alerts"] is False
+    assert b.post("/api/auth/me", json={"email_alerts": False}).status_code == 403
+    assert client().post("/api/auth/me", json={"email_alerts": False}).status_code == 401

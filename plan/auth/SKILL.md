@@ -292,6 +292,11 @@ uv run python -m market.email_alerts --test you@gmail.com  # 寄一封測試信
 
 **實作紀錄**
 - 2026-11-28 P1 完成（branch `feat/auth-p1`）：`users` / `sessions` 表（`users.email_alerts` 先建好，P5 才用，免得之後要 migration）、`market/auth.py`、`/api/auth/google|logout|me`、`/api/admin/users`、策略三支 API 要 `require_member`、`POST /api/jobs/run` 要 admin、dashboard / stocks 沒權限時 `regime = null`。`tests/test_auth.py` 涵蓋 §7 後端測試 1–4。後端多一條規則：admin 不能降級 / 停用**自己**（不只是最後一個 admin）。
+- 2026-11-28 P2–P5 完成（同一個 branch）：
+  - P2/P3：`LoginButton`（GIS，不加 npm 套件）、`RequireMember` / `RequireAdmin` / `MembersOnly`、SiteNav（策略頁面、使用者管理只給有權限的人看）、指數頁沒權限時顯示登入卡片、`/admin/users`。本機用暫時的 SQLite 實測：沒登入 401、pending 403、admin 看得到使用者列表。
+  - P4：`frontend/vercel.json` 把 `/api/*` 轉到 Render，`.env.production` 不再設 `VITE_API_BASE`；`render.yaml` 加 `GOOGLE_CLIENT_ID`；README 加申請 OAuth client、第一個管理員、鎖在外面的處理。
+  - P5：`notify.new_alerts()` 抽出來（Discord 原本的測試全過）、`market/email_alerts.py`（Gmail SMTP 587 STARTTLS，失敗改 465）、`signal_emails` 表、`POST /api/auth/me` 開關＋右上角「Email 通知」、daily job 的 `update_signals` 同一份 bundle 先 Discord 再 Email。`tests/test_email_alerts.py` 涵蓋 §7 Email 測試 1–4。
+  - **還沒做（要你自己操作）**：申請 Google OAuth client ID、在 Render 填 `GOOGLE_CLIENT_ID` / `GMAIL_USER` / `GMAIL_APP_PASSWORD`、在 Render Shell 跑 `--test` 確認 SMTP 沒被擋。本機到 `smtp.gmail.com:587` 是通的，但 Render 還沒測。
 - ⚠️ P1 單獨上線的話，前端還不會登入，正式站的策略總覽、訊號紀錄、指數頁的策略面板都會變成 401。**P2 做完再一起合併到 main**（Render 是 push 到 main 就自動部署）。
 
 ## 10. 風險與回復
