@@ -22,3 +22,5 @@ services:
         sync: false
       - key: SITE_URL # frontend URL, so Discord alert titles link to the target's page
         value: https://ace-market.vercel.app
+      - key: GOOGLE_CLIENT_ID # Google sign-in (plan/auth/SKILL.md §4.5); OAuth client ID of type "Web application"
+        sync: false
