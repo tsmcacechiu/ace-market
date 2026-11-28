@@ -112,3 +112,10 @@ STRATEGY_1_INDEX_GROUP = ("SPX", "NDX", "SOX", "TWII")
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
 # Public frontend URL, for "open the page" links in notifications (e.g. https://market.vercel.app).
 SITE_URL = os.environ.get("SITE_URL", "").strip().rstrip("/")
+
+# Login (plan/auth/SKILL.md §4.5). Google Cloud Console → APIs & Services → Credentials →
+# OAuth client ID (Web application). Not a secret. Unset = sign-in is turned off.
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+SESSION_DAYS = int(os.environ.get("SESSION_DAYS", "30"))
+# The session cookie is Secure (HTTPS only) unless this is 0 — set 0 for local http dev.
+COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "1").lower() not in ("0", "false", "no")

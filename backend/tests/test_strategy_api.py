@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 from fastapi.testclient import TestClient
 
+from market import auth
 from market.api import main
 
 
@@ -30,6 +31,7 @@ def test_strategy_endpoint(monkeypatch):
     monkeypatch.setattr(main, "_latest_job", lambda session: SimpleNamespace(id=1, status="ok", finished_at="t"))
     monkeypatch.setattr(main, "_strategy_cache", {})
     main.app.dependency_overrides[main.get_store] = lambda: FakeStore(_close())
+    main.app.dependency_overrides[auth.require_member] = lambda: None  # signed in & approved
     try:
         client = TestClient(main.app)
         r = client.get("/api/strategy/1/BTC").json()
@@ -54,6 +56,7 @@ def test_strategy_overview(monkeypatch):
     monkeypatch.setattr(main, "_latest_job", lambda session: SimpleNamespace(id=1, status="ok", finished_at="t"))
     monkeypatch.setattr(main, "_strategy_cache", {})
     main.app.dependency_overrides[main.get_store] = lambda: FakeStore(c)
+    main.app.dependency_overrides[auth.require_member] = lambda: None
     try:
         r = TestClient(main.app).get("/api/strategy/overview").json()
     finally:

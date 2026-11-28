@@ -117,6 +117,7 @@ def test_messages_split_at_ten_embeds_action_first():
 def test_signal_log_endpoint(session, monkeypatch):
     from fastapi.testclient import TestClient
 
+    from market import auth
     from market.api import main
 
     p = Prices().below(200, 5).above(200, 3)
@@ -127,6 +128,7 @@ def test_signal_log_endpoint(session, monkeypatch):
     store.session = session
     monkeypatch.setattr(main, "cached_strategy", lambda st: strategy_service.build_bundle(store))
     main.app.dependency_overrides[main.get_store] = lambda: store
+    main.app.dependency_overrides[auth.require_member] = lambda: None
     try:
         r = TestClient(main.app).get("/api/strategy/signals").json()
     finally:
