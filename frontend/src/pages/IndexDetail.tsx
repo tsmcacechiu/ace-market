@@ -2,8 +2,10 @@ import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api, BOARDS } from "../api";
+import { canViewStrategy, useMe } from "../auth";
 import { IndexChart } from "../components/IndexChart";
 import { PositionPlanner } from "../components/PositionPlanner";
+import { MembersOnly } from "../components/RequireMember";
 import { StrategyPanel } from "../components/StrategyPanel";
 import { formatNumber, formatPct } from "../format";
 
@@ -35,9 +37,12 @@ export function IndexDetailPage() {
     placeholderData: keepPreviousData,
   });
 
+  const me = useMe();
+  const showStrategy = canViewStrategy(me.data?.user); // 策略一 is for approved users only
   const strategy = useQuery({
     queryKey: ["strategy1", target, from],
     queryFn: () => api.strategy1(target, from),
+    enabled: showStrategy,
     placeholderData: keepPreviousData,
     retry: 1, // an older backend has no /api/strategy: just hide the overlay and panel
   });
@@ -111,16 +116,22 @@ export function IndexDetailPage() {
                 price={data.price}
                 movingAverages={data.moving_averages}
                 logScale={logScale}
-                segments={strategy.data?.segments}
-                markers={strategy.data?.markers}
+                segments={showStrategy ? strategy.data?.segments : undefined}
+                markers={showStrategy ? strategy.data?.markers : undefined}
               />
             ) : (
               <div className="muted">這個時間範圍內沒有資料</div>
             )}
           </section>
 
-          {strategy.data?.regime && <PositionPlanner target={target} regime={strategy.data.regime} />}
-          {strategy.data && <StrategyPanel data={strategy.data} />}
+          {showStrategy ? (
+            <>
+              {strategy.data?.regime && <PositionPlanner target={target} regime={strategy.data.regime} />}
+              {strategy.data && <StrategyPanel data={strategy.data} />}
+            </>
+          ) : (
+            <MembersOnly what="策略一（200 / 500 日線）的狀態、提示與回測" />
+          )}
         </>
       )}
     </div>

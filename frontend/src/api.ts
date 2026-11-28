@@ -215,11 +215,64 @@ export type IndexChart = {
  */
 const API_BASE = (import.meta.env.VITE_API_BASE ?? "").replace(/\/+$/, "");
 
-async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`);
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}: ${await res.text()}`);
+/** A non-2xx response. `status` 401 = not signed in, 403 = no permission (`detail` says why). */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly detail: string,
+    statusText: string,
+  ) {
+    super(`${status} ${statusText}: ${detail}`);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  // The session cookie is sent because the API is same-origin (Vercel rewrites /api in prod).
+  const res = await fetch(`${API_BASE}${path}`, { credentials: "same-origin", ...init });
+  if (!res.ok) {
+    const body = await res.text();
+    let detail = body;
+    try {
+      detail = String(JSON.parse(body).detail ?? body);
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, detail, res.statusText);
+  }
   return res.json() as Promise<T>;
 }
+
+const get = <T,>(path: string) => request<T>(path);
+const post = <T,>(path: string, body?: unknown) =>
+  request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+// ---- 登入 (plan/auth/SKILL.md) ----
+
+export type Role = "admin" | "member";
+export type UserStatus = "pending" | "active" | "disabled";
+
+export type User = {
+  id: number;
+  email: string;
+  name: string | null;
+  picture: string | null;
+  role: Role;
+  status: UserStatus;
+  email_alerts: boolean;
+};
+
+export type Me = { user: User | null; google_client_id: string | null };
+
+export type AdminUser = User & {
+  created_at: string;
+  last_login_at: string | null;
+  reviewed_at: string | null;
+  reviewed_by: number | null;
+};
 
 export const api = {
   dashboard: () => get<Dashboard>("/api/dashboard"),
@@ -232,4 +285,10 @@ export const api = {
   signals: (level: "action" | "all" = "action") => get<SignalLog>(`/api/strategy/signals?level=${level}`),
   strategy1: (target: string, from?: string) =>
     get<StrategyDetail>(`/api/strategy/1/${target}${from ? `?from=${from}` : ""}`),
+  me: () => get<Me>("/api/auth/me"),
+  loginWithGoogle: (credential: string) => post<{ user: User }>("/api/auth/google", { credential }),
+  logout: () => post<{ ok: boolean }>("/api/auth/logout"),
+  adminUsers: () => get<{ users: AdminUser[] }>("/api/admin/users"),
+  updateUser: (id: number, change: { status?: "active" | "disabled"; role?: Role }) =>
+    post<{ user: AdminUser }>(`/api/admin/users/${id}`, change),
 };
