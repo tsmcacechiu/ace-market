@@ -82,7 +82,7 @@ def test_first_user_is_admin_then_others_wait_for_approval(db):
 def test_anonymous_and_forged_cookie_are_blocked(db):
     sign_in("alice")
     forged = client()
-    forged.cookies.set(auth.SESSION_COOKIE, "forged", domain="testserver")
+    forged.cookies.set(auth.SESSION_COOKIE, "forged")
     for c in (client(), forged):
         assert c.get("/api/strategy/signals").status_code == 401
         assert c.get("/api/strategy/1/SPX").status_code == 401
@@ -144,3 +144,43 @@ def test_email_alerts_switch(db):
     assert a.get("/api/auth/me").json()["user"]["email_alerts"] is False
     assert b.post("/api/auth/me", json={"email_alerts": False}).status_code == 403
     assert client().post("/api/auth/me", json={"email_alerts": False}).status_code == 401
+
+
+def _redirect_sign_in(c: TestClient, credential: str, csrf: str | None = "t", form_csrf: str = "t"):
+    if csrf is not None:
+        c.cookies.set("g_csrf_token", csrf)
+    return c.post(
+        "/api/auth/google/redirect",
+        data={"credential": credential, "g_csrf_token": form_csrf},
+        follow_redirects=False,
+    )
+
+
+def test_redirect_mode_sign_in_sets_cookie_and_returns_to_site(db):
+    c = client()
+    r = _redirect_sign_in(c, "alice")
+    assert r.status_code == 303 and r.headers["location"] == "/?login=ok"
+    me = c.get("/api/auth/me").json()["user"]
+    assert me["email"] == "alice@gmail.com" and me["role"] == "admin"
+    assert c.get("/api/strategy/overview").status_code == 200
+
+    # The browser may not send Google's CSRF cookie on this cross-site POST: still fine.
+    c2 = client()
+    assert _redirect_sign_in(c2, "bob", csrf=None).headers["location"] == "/?login=ok"
+    assert c2.get("/api/auth/me").json()["user"]["status"] == "pending"
+
+
+def test_redirect_mode_errors_go_back_with_a_reason(db, monkeypatch):
+    c = client()
+    assert _redirect_sign_in(c, "bad").headers["location"] == "/?login_error=invalid"
+    assert _redirect_sign_in(c, "alice", csrf="a", form_csrf="b").headers["location"] == "/?login_error=csrf"
+    assert _redirect_sign_in(c, "").headers["location"] == "/?login_error=invalid"
+    assert c.get("/api/auth/me").json()["user"] is None
+
+    a, _ = sign_in("alice")
+    _, ub = sign_in("bob")
+    a.post(f"/api/admin/users/{ub['id']}", json={"status": "disabled"})
+    assert _redirect_sign_in(client(), "bob").headers["location"] == "/?login_error=disabled"
+
+    monkeypatch.setattr(main, "GOOGLE_CLIENT_ID", "")
+    assert _redirect_sign_in(client(), "alice").headers["location"] == "/?login_error=not_configured"

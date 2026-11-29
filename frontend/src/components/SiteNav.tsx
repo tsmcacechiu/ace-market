@@ -1,13 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { NavLink } from "react-router-dom";
 import { api, BOARDS } from "../api";
-import { canViewStrategy, isAdmin, useLogout, useMe } from "../auth";
+import { canViewStrategy, isAdmin, useLoginResult, useLogout, useMe } from "../auth";
 import { LoginButton } from "./LoginButton";
 
 /** Top bar: the boards, 策略一 pages for approved users, and sign-in / account on the right. */
 export function SiteNav() {
   const me = useMe();
   const logout = useLogout();
+  const [loginError, clearLoginError] = useLoginResult();
   const user = me.data?.user ?? null;
   const qc = useQueryClient();
   const setEmail = useMutation({
@@ -69,6 +70,14 @@ export function SiteNav() {
           )}
         </div>
       </div>
+      {loginError && (
+        <div className="login-error" role="alert">
+          {loginError}
+          <button className="link-button small" onClick={clearLoginError}>
+            關閉
+          </button>
+        </div>
+      )}
     </nav>
   );
 }

@@ -824,3 +824,13 @@ table.bt.users th {
     display: none;
   }
 }
+.login-error {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 8px 20px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--critical);
+  font-size: 13px;
+}

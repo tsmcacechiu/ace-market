@@ -7,10 +7,13 @@ import threading
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from datetime import date
+from urllib.parse import parse_qs
 
 import pandas as pd
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -576,19 +579,7 @@ class UserUpdate(BaseModel):
     role: str | None = None
 
 
-@app.post("/api/auth/google")
-def auth_google(body: GoogleLogin, response: Response, db: Session = Depends(auth.get_db)) -> dict:
-    """Exchange a Google ID token for a session cookie."""
-    if not GOOGLE_CLIENT_ID:
-        raise HTTPException(503, "sign-in is not configured")
-    try:
-        claims = auth.verify_google_token(body.credential)
-    except auth.InvalidToken as e:
-        log.info("google sign-in rejected: %s", e)
-        raise HTTPException(401, "invalid Google token") from None
-    user, token = auth.login(db, claims)
-    if token is None:
-        raise HTTPException(403, "disabled")
+def _set_session_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         auth.SESSION_COOKIE,
         token,
@@ -598,7 +589,61 @@ def auth_google(body: GoogleLogin, response: Response, db: Session = Depends(aut
         samesite="lax",
         path="/",
     )
+
+
+def _sign_in(db: Session, credential: str) -> tuple[User, str]:
+    """Verify a Google ID token and open a session. Raises HTTPException 503 / 401 / 403."""
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(503, "sign-in is not configured")
+    try:
+        claims = auth.verify_google_token(credential)
+    except auth.InvalidToken as e:
+        log.info("google sign-in rejected: %s", e)
+        raise HTTPException(401, "invalid Google token") from None
+    user, token = auth.login(db, claims)
+    if token is None:
+        raise HTTPException(403, "disabled")
+    return user, token
+
+
+@app.post("/api/auth/google")
+def auth_google(body: GoogleLogin, response: Response, db: Session = Depends(auth.get_db)) -> dict:
+    """Exchange a Google ID token for a session cookie (JSON; used by tests and scripts)."""
+    user, token = _sign_in(db, body.credential)
+    _set_session_cookie(response, token)
     return {"user": auth.user_dict(user)}
+
+
+_LOGIN_ERRORS = {401: "invalid", 403: "disabled", 503: "not_configured"}
+
+
+@app.post("/api/auth/google/redirect")
+async def auth_google_redirect(request: Request, db: Session = Depends(auth.get_db)) -> RedirectResponse:
+    """Google's redirect-mode sign-in posts the ID token here as a form (the site's button uses
+    ux_mode=redirect: no popup, so nothing depends on the popup messaging its opener). Sets the
+    session cookie and sends the browser back to the site with ?login=ok or ?login_error=<why>.
+
+    This must be registered in Google Cloud as an Authorized redirect URI for each origin
+    (plan/auth/SKILL.md §3.1)."""
+    form = parse_qs((await request.body()).decode("utf-8", "replace"))
+    credential = (form.get("credential") or [""])[0]
+    # Google's double-submit token: when the browser sent the g_csrf_token cookie, it must
+    # match the posted value. Browsers may withhold the cookie on this cross-site POST, so a
+    # missing cookie is allowed; the ID token itself is signed and bound to our client ID.
+    csrf_cookie = request.cookies.get("g_csrf_token")
+    csrf_form = (form.get("g_csrf_token") or [""])[0]
+    if csrf_cookie and csrf_cookie != csrf_form:
+        log.info("google redirect sign-in rejected: CSRF token mismatch")
+        return RedirectResponse("/?login_error=csrf", status_code=303)
+    if not credential:
+        return RedirectResponse("/?login_error=invalid", status_code=303)
+    try:
+        _, token = await run_in_threadpool(_sign_in, db, credential)
+    except HTTPException as e:
+        return RedirectResponse(f"/?login_error={_LOGIN_ERRORS.get(e.status_code, 'invalid')}", status_code=303)
+    response = RedirectResponse("/?login=ok", status_code=303)
+    _set_session_cookie(response, token)
+    return response
 
 
 @app.post("/api/auth/logout")

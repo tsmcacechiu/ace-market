@@ -51,7 +51,11 @@ def verify_google_token(credential: str) -> dict:
     from google.oauth2 import id_token
 
     try:
-        claims = id_token.verify_oauth2_token(credential, google_requests.Request(), GOOGLE_CLIENT_ID)
+        # A few seconds of leeway: a server clock slightly behind Google's would otherwise reject
+        # fresh tokens as "used too early".
+        claims = id_token.verify_oauth2_token(
+            credential, google_requests.Request(), GOOGLE_CLIENT_ID, clock_skew_in_seconds=10
+        )
     except (ValueError, GoogleAuthError) as e:
         raise InvalidToken(str(e)) from None
     if not claims.get("sub") or not claims.get("email") or not claims.get("email_verified"):
