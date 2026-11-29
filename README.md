@@ -74,7 +74,7 @@ launchctl start com.market.daily               # 立刻跑一次測試
 
 | 環境變數 | 設在 | 說明 |
 |---|---|---|
-| `VITE_API_BASE` | 前端（**build 時**） | **不要設**。正式站由 `frontend/vercel.json` 把 `/api/*` 轉到 Render，本機由 Vite 轉到 `127.0.0.1:8000`；前後端同網域，登入的 cookie 才帶得過去 |
+| （前端沒有設定） | 前端 | 前端一律呼叫同網域的 `/api`：正式站由 `frontend/vercel.json` 轉到 Render，本機由 Vite 轉到 `127.0.0.1:8000`。前後端同網域，登入的 cookie 才帶得過去。舊的 `VITE_API_BASE` 已經不讀了，Vercel 上有設也沒影響（可以刪掉） |
 | `CORS_ORIGINS` | 後端 | 允許呼叫 API 的前端網址，逗號分隔，例如 `https://market-web.onrender.com`。預設只允許 `localhost:5173` |
 | `DATABASE_URL` | 後端 | 同上方「資料庫」一節 |
 | `DISCORD_WEBHOOK_URL` | 後端 | 策略一的 Discord 推播（Webhook 網址，等同密碼，只放在 `.env` 和 Render）。沒設的話提示只記錄、不發送 |

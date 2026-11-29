@@ -209,12 +209,6 @@ export type IndexChart = {
   latest: MovingAverage[];
 };
 
-/**
- * Backend origin, e.g. "https://market-api.onrender.com". Set VITE_API_BASE at build time.
- * Empty in local dev: requests stay relative and Vite proxies /api to 127.0.0.1:8000.
- */
-const API_BASE = (import.meta.env.VITE_API_BASE ?? "").replace(/\/+$/, "");
-
 /** A non-2xx response. `status` 401 = not signed in, 403 = no permission (`detail` says why). */
 export class ApiError extends Error {
   constructor(
@@ -227,8 +221,10 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  // The session cookie is sent because the API is same-origin (Vercel rewrites /api in prod).
-  const res = await fetch(`${API_BASE}${path}`, { credentials: "same-origin", ...init });
+  // Always same-origin: Vite (dev) and frontend/vercel.json (prod) forward /api to the backend.
+  // Calling the backend's own domain would make the login cookie third-party and sign-in would
+  // silently fail (plan/auth/SKILL.md §3.2), so there is deliberately no API base URL setting.
+  const res = await fetch(path, { credentials: "same-origin", ...init });
   if (!res.ok) {
     const body = await res.text();
     let detail = body;
