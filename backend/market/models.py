@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, Float, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, Float, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from market.db import Base
@@ -66,3 +66,51 @@ class StrategySignal(Base):
     title: Mapped[str] = mapped_column(Text)
     lines: Mapped[str | None] = mapped_column(Text)  # JSON [[label, text], ...]
     sent_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class User(Base):
+    """Someone who signed in with Google (plan/auth/SKILL.md §2, §4.1).
+
+    The first user ever is admin + active; everyone after starts as member + pending until an
+    admin approves them. Rejected / blocked users are `disabled` (can be re-enabled).
+    """
+
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    google_sub: Mapped[str] = mapped_column(String, unique=True)  # stable Google account id
+    email: Mapped[str] = mapped_column(String)
+    name: Mapped[str | None] = mapped_column(String)
+    picture: Mapped[str | None] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(String)  # admin | member
+    status: Mapped[str] = mapped_column(String)  # pending | active | disabled
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    reviewed_by: Mapped[int | None] = mapped_column(Integer)
+    # 策略一 email alerts (§4.6, P5). Created now so the table needs no migration later.
+    email_alerts: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class UserSession(Base):
+    """A signed-in browser. The cookie holds a random token; only its sha256 is stored here."""
+
+    __tablename__ = "sessions"
+    token_hash: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class SignalEmail(Base):
+    """Which 策略一 alert already went to which user by email (plan/auth/SKILL.md §4.6).
+
+    Kept apart from `strategy_signals.sent_at` (Discord), so either channel failing never
+    affects the other, and a re-run only sends what did not go out.
+    """
+
+    __tablename__ = "signal_emails"
+    target: Mapped[str] = mapped_column(String, primary_key=True)
+    date: Mapped[date] = mapped_column(Date, primary_key=True)
+    kind: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sent_at: Mapped[datetime] = mapped_column(DateTime)

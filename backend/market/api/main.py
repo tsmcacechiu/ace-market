@@ -9,18 +9,23 @@ from contextlib import asynccontextmanager
 from datetime import date
 
 import pandas as pd
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from market import auth
 from market.config import (
+    COOKIE_SECURE,
     CORS_ORIGINS,
+    GOOGLE_CLIENT_ID,
     GROUPS,
     MA_WINDOWS,
     MIN_MONTHS_FOR_PERCENTILE,
     PERCENTILE_YEARS,
     SCHEDULE_ENABLED,
+    SESSION_DAYS,
     STRATEGY_1,
     TARGETS,
 )
@@ -30,7 +35,7 @@ from market.metrics import METRICS, METRICS_BY_ID
 from market.metrics import strategy
 from market.metrics.scoring import expensiveness, score, temperature
 from market import strategy_service
-from market.models import JobRun, StrategySignal
+from market.models import JobRun, StrategySignal, User
 from market.store import DataStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -115,7 +120,7 @@ def _run_job_and_warm(full: bool) -> None:
 
 
 @app.post("/api/jobs/run", status_code=202)
-def run_job(background: BackgroundTasks, full: bool = False) -> dict:
+def run_job(background: BackgroundTasks, full: bool = False, _: User = Depends(auth.require_admin)) -> dict:
     """Fetch the latest data now (same as the daily job). Poll /api/jobs/latest for the result."""
     if daily.is_running():
         raise HTTPException(409, "A job is already running")
@@ -156,16 +161,24 @@ def _warm_dashboard() -> None:
         log.exception("dashboard cache warm-up failed")
 
 
+def _for_viewer(board: dict, user: User | None) -> dict:
+    """策略一 is for approved users only (plan/auth/SKILL.md §3.5): everyone else gets the board
+    with `regime` = null, which the cards already treat as "no strategy data"."""
+    if auth.can_view_strategy(user):
+        return board
+    return {**board, "targets": [{**t, "regime": None} for t in board["targets"]]}
+
+
 @app.get("/api/dashboard")
-def dashboard(store: DataStore = Depends(get_store)) -> dict:
+def dashboard(store: DataStore = Depends(get_store), user: User | None = Depends(auth.current_user)) -> dict:
     """Home page: market indices, gold, bitcoin."""
-    return cached_dashboard(store, "market")
+    return _for_viewer(cached_dashboard(store, "market"), user)
 
 
 @app.get("/api/stocks")
-def stocks(store: DataStore = Depends(get_store)) -> dict:
+def stocks(store: DataStore = Depends(get_store), user: User | None = Depends(auth.current_user)) -> dict:
     """個股診斷 page: same shape as /api/dashboard, for the stock group."""
-    return cached_dashboard(store, "stock")
+    return _for_viewer(cached_dashboard(store, "stock"), user)
 
 
 def _build_dashboard(store: DataStore, job: JobRun | None, group: str = "market") -> dict:
@@ -354,6 +367,7 @@ def strategy_1(
     target: str,
     start: date | None = Query(None, alias="from"),
     store: DataStore = Depends(get_store),
+    _: User = Depends(auth.require_member),
 ) -> dict:
     """策略一 for one target: today's state, state history (chart backgrounds), events with
     forward returns, and backtest stats for the target and its group (指數 / 其他)."""
@@ -443,7 +457,7 @@ EVENT_LABEL = {
 
 
 @app.get("/api/strategy/overview")
-def strategy_overview(store: DataStore = Depends(get_store)) -> dict:
+def strategy_overview(store: DataStore = Depends(get_store), _: User = Depends(auth.require_member)) -> dict:
     """策略一總覽 (SKILL.md §5.4): every target's state today, and every event of the last
     OVERVIEW_DAYS calendar days, newest first."""
     bundle = cached_strategy(store)
@@ -498,6 +512,7 @@ _SIGNAL_EVENT = {
 def strategy_signals(
     level: str = Query("action", pattern="^(action|all)$"),
     store: DataStore = Depends(get_store),
+    _: User = Depends(auth.require_member),
 ) -> dict:
     """訊號紀錄 (SKILL.md §9.6): alerts the daily job recorded, newest first, with what the price
     did 1 / 3 / 6 / 12 months later (None until that much time has passed)."""
@@ -543,3 +558,81 @@ def strategy_signals(
             }
         )
     return {"signals": out, "disclaimer": strategy_service.DISCLAIMER}
+
+
+# --- 登入 (plan/auth/SKILL.md §4.3) -----------------------------------------------------------
+
+
+class GoogleLogin(BaseModel):
+    credential: str
+
+
+class MySettings(BaseModel):
+    email_alerts: bool
+
+
+class UserUpdate(BaseModel):
+    status: str | None = None
+    role: str | None = None
+
+
+@app.post("/api/auth/google")
+def auth_google(body: GoogleLogin, response: Response, db: Session = Depends(auth.get_db)) -> dict:
+    """Exchange a Google ID token for a session cookie."""
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(503, "sign-in is not configured")
+    try:
+        claims = auth.verify_google_token(body.credential)
+    except auth.InvalidToken as e:
+        log.info("google sign-in rejected: %s", e)
+        raise HTTPException(401, "invalid Google token") from None
+    user, token = auth.login(db, claims)
+    if token is None:
+        raise HTTPException(403, "disabled")
+    response.set_cookie(
+        auth.SESSION_COOKIE,
+        token,
+        max_age=SESSION_DAYS * 86400,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        path="/",
+    )
+    return {"user": auth.user_dict(user)}
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request, response: Response, db: Session = Depends(auth.get_db)) -> dict:
+    auth.logout(db, request.cookies.get(auth.SESSION_COOKIE))
+    response.delete_cookie(auth.SESSION_COOKIE, path="/", httponly=True, secure=COOKIE_SECURE, samesite="lax")
+    return {"ok": True}
+
+
+@app.get("/api/auth/me")
+def auth_me(user: User | None = Depends(auth.current_user)) -> dict:
+    return {"user": auth.user_dict(user) if user else None, "google_client_id": GOOGLE_CLIENT_ID or None}
+
+
+@app.post("/api/auth/me")
+def auth_update_me(body: MySettings, db: Session = Depends(auth.get_db), user: User = Depends(auth.require_member)) -> dict:
+    """The user's own settings: turn 策略一 email alerts on or off."""
+    user.email_alerts = body.email_alerts
+    db.commit()
+    log.info("user=%s email_alerts=%s", user.id, user.email_alerts)
+    return {"user": auth.user_dict(user)}
+
+
+@app.get("/api/admin/users")
+def admin_users(db: Session = Depends(auth.get_db), _: User = Depends(auth.require_admin)) -> dict:
+    return {"users": [auth.user_dict(u, admin_view=True) for u in auth.list_users(db)]}
+
+
+@app.post("/api/admin/users/{user_id}")
+def admin_update_user(
+    user_id: int,
+    body: UserUpdate,
+    db: Session = Depends(auth.get_db),
+    admin: User = Depends(auth.require_admin),
+) -> dict:
+    user = auth.update_user(db, admin, user_id, status=body.status, role=body.role)
+    return {"user": auth.user_dict(user, admin_view=True)}

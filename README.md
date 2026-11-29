@@ -74,11 +74,14 @@ launchctl start com.market.daily               # 立刻跑一次測試
 
 | 環境變數 | 設在 | 說明 |
 |---|---|---|
-| `VITE_API_BASE` | 前端（**build 時**） | 後端網址，例如 `https://market-api.onrender.com`。本機開發不用設，Vite 會把 `/api` 轉到 `127.0.0.1:8000` |
+| `VITE_API_BASE` | 前端（**build 時**） | **不要設**。正式站由 `frontend/vercel.json` 把 `/api/*` 轉到 Render，本機由 Vite 轉到 `127.0.0.1:8000`；前後端同網域，登入的 cookie 才帶得過去 |
 | `CORS_ORIGINS` | 後端 | 允許呼叫 API 的前端網址，逗號分隔，例如 `https://market-web.onrender.com`。預設只允許 `localhost:5173` |
 | `DATABASE_URL` | 後端 | 同上方「資料庫」一節 |
 | `DISCORD_WEBHOOK_URL` | 後端 | 策略一的 Discord 推播（Webhook 網址，等同密碼，只放在 `.env` 和 Render）。沒設的話提示只記錄、不發送 |
 | `SITE_URL` | 後端 | 前端網址，Discord 提示的標題會連到該標的的頁面。`render.yaml` 已設為 `https://ace-market.vercel.app` |
+| `GOOGLE_CLIENT_ID` | 後端 | Google 登入用的 OAuth client ID（見下方「登入」）。沒設的話登入關閉，策略頁面沒有人看得到 |
+| `GMAIL_USER`、`GMAIL_APP_PASSWORD` | 後端 | 策略一 Email 通知（見下方「登入」）。應用程式密碼等同密碼，只放在 `.env` 和 Render。沒設的話不寄信 |
+| `COOKIE_SECURE` | 後端 | 預設 1（cookie 只走 HTTPS）。本機 http 開發要在 `backend/.env` 設 `0`，不然登入後 cookie 帶不回來 |
 
 ### 後端部署到 Render
 
@@ -94,7 +97,36 @@ launchctl start com.market.daily               # 立刻跑一次測試
 - `TZ=Asia/Taipei`：job 時間以伺服器時區記錄，和本機寫入的舊資料一致。
 - 本機和 Render 都開著 server 時，兩邊都會排程抓資料（結果相同，只是重複）。要避免的話，本機 `.env` 設 `SCHEDULE_ENABLED=0`。
 
-範本見 `frontend/.env.example`、`backend/.env.example`。`VITE_API_BASE` 是在 build 時寫進前端檔案的，改了要重新 build / 重新部署前端才會生效。
+範本見 `frontend/.env.example`、`backend/.env.example`。後端網址如果換了，要改 `frontend/vercel.json` 裡 `/api` 的轉送目標。
+
+## 登入（Google）
+
+市場總覽、個股診斷公開；策略總覽、訊號紀錄、指數頁的策略一面板要登入**並經過審核**才看得到（設計見 `plan/auth/SKILL.md`）。
+
+- **第一個登入的人自動成為管理員**。之後登入的人是「待審核」，管理員在網站上的「使用者管理」（`/admin/users`）核准、拒絕（= 停用，之後可以重新啟用）、停用或升降管理員。
+- **部署後第一件事：自己先登入**，再到「使用者管理」確認只有自己是管理員。
+
+**申請 Google OAuth client ID（一次）**
+
+1. [Google Cloud Console](https://console.cloud.google.com/) → 建立（或選）一個專案 → **APIs & Services → OAuth consent screen**：User type 選 External，填 App 名稱和你的 email，發佈狀態設成 **In production**（只用到 email / 名字 / 頭像，不需要 Google 審查）。
+2. **Credentials → Create credentials → OAuth client ID** → Application type **Web application**。
+3. **Authorized JavaScript origins** 加 `https://ace-market.vercel.app` 和 `http://localhost:5173`（redirect URI 不用填）。
+4. 把 client ID（`xxx.apps.googleusercontent.com`）填到 Render 的 `GOOGLE_CLIENT_ID`，本機填在 `backend/.env`（本機另外加 `COOKIE_SECURE=0`）。
+
+**策略一 Email 通知**：每天 job 跑完，策略一有新的 🔴 / 🟡 提示時，寄一封信給每個「啟用」且沒有關掉通知的使用者（右上角「Email 通知」開關）。Discord 推播照舊，兩邊互不影響。
+
+1. 寄件的 Gmail 帳號開啟兩步驟驗證 → Google 帳戶「安全性」→「應用程式密碼」→ 建立一組（16 碼）。
+2. 填到 `backend/.env` 和 Render 的 `GMAIL_USER`、`GMAIL_APP_PASSWORD`。
+3. 確認寄得出去：`uv run python -m market.email_alerts --test 你的@gmail.com`（Render 上在 **Shell** 分頁執行；Render 免費方案可能擋寄信的連接埠，收不到信就要改用寄信 API）。
+4. `uv run python -m market.email_alerts --dry-run` 看今天會寄給誰、寄什麼（不寄、不記錄）。
+
+**把自己鎖在外面時**（管理員被停用 / 降級）：在 Supabase SQL editor 執行
+
+```sql
+update users set role = 'admin', status = 'active' where email = '你的@gmail.com';
+```
+
+然後重新登入。
 
 ## 測試
 
