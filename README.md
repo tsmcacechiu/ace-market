@@ -110,7 +110,8 @@ launchctl start com.market.daily               # 立刻跑一次測試
 
 1. [Google Cloud Console](https://console.cloud.google.com/) → 建立（或選）一個專案 → **APIs & Services → OAuth consent screen**：User type 選 External，填 App 名稱和你的 email，發佈狀態設成 **In production**（只用到 email / 名字 / 頭像，不需要 Google 審查）。
 2. **Credentials → Create credentials → OAuth client ID** → Application type **Web application**。
-3. **Authorized JavaScript origins** 加 `https://ace-market.vercel.app` 和 `http://localhost:5173`（redirect URI 不用填）。
+3. **Authorized JavaScript origins** 加 `https://ace-market.vercel.app`、`http://localhost:5173` 和 `http://localhost`。
+   **Authorized redirect URIs** 加 `https://ace-market.vercel.app/api/auth/google/redirect` 和 `http://localhost:5173/api/auth/google/redirect`（登入用整頁跳轉，Google 會把結果送到這裡；少了會出現 `redirect_uri_mismatch`）。
 4. 把 client ID（`xxx.apps.googleusercontent.com`）填到 Render 的 `GOOGLE_CLIENT_ID`，本機填在 `backend/.env`（本機另外加 `COOKIE_SECURE=0`）。
 
 **策略一 Email 通知**：每天 job 跑完，策略一有新的 🔴 / 🟡 提示時，寄一封信給每個「啟用」且沒有關掉通知的使用者（右上角「Email 通知」開關）。Discord 推播照舊，兩邊互不影響。

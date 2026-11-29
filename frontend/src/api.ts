@@ -282,7 +282,6 @@ export const api = {
   strategy1: (target: string, from?: string) =>
     get<StrategyDetail>(`/api/strategy/1/${target}${from ? `?from=${from}` : ""}`),
   me: () => get<Me>("/api/auth/me"),
-  loginWithGoogle: (credential: string) => post<{ user: User }>("/api/auth/google", { credential }),
   logout: () => post<{ ok: boolean }>("/api/auth/logout"),
   updateMe: (change: { email_alerts: boolean }) => post<{ user: User }>("/api/auth/me", change),
   adminUsers: () => get<{ users: AdminUser[] }>("/api/admin/users"),

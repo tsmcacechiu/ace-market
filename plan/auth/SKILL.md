@@ -297,6 +297,9 @@ uv run python -m market.email_alerts --test you@gmail.com  # 寄一封測試信
   - P4：`frontend/vercel.json` 把 `/api/*` 轉到 Render，`.env.production` 不再設 `VITE_API_BASE`；`render.yaml` 加 `GOOGLE_CLIENT_ID`；README 加申請 OAuth client、第一個管理員、鎖在外面的處理。
   - P5：`notify.new_alerts()` 抽出來（Discord 原本的測試全過）、`market/email_alerts.py`（Gmail SMTP 587 STARTTLS，失敗改 465）、`signal_emails` 表、`POST /api/auth/me` 開關＋右上角「Email 通知」、daily job 的 `update_signals` 同一份 bundle 先 Discord 再 Email。`tests/test_email_alerts.py` 涵蓋 §7 Email 測試 1–4。
   - **還沒做（要你自己操作）**：申請 Google OAuth client ID、在 Render 填 `GOOGLE_CLIENT_ID` / `GMAIL_USER` / `GMAIL_APP_PASSWORD`、在 Render Shell 跑 `--test` 確認 SMTP 沒被擋。本機到 `smtp.gmail.com:587` 是通的，但 Render 還沒測。
+- 2026-11-29 正式站登入修正：
+  - 正式站的 Vercel 還留著 `VITE_API_BASE`，前端直接打 Render，cookie 變成第三方存不起來 → 前端拿掉 API base 設定，一律走同網域 `/api`（PR #5）。
+  - 改完後彈出視窗登入在正式站仍然失敗：小視窗有開、有關，但結果沒有傳回網頁（console：`Cross-Origin-Opener-Policy policy would block the window.postMessage call`）。改成 GIS **整頁跳轉模式**（`ux_mode: "redirect"`）：Google 把 ID token 以表單 POST 到 `/api/auth/google/redirect`，後端設 cookie 後 303 回 `/?login=ok` 或 `/?login_error=<原因>`，前端再跳回原本的頁面。Google Cloud 要多登記 Authorized redirect URIs（README）。驗證 ID token 時多給 10 秒時鐘誤差。
 - ⚠️ P1 單獨上線的話，前端還不會登入，正式站的策略總覽、訊號紀錄、指數頁的策略面板都會變成 401。**P2 做完再一起合併到 main**（Render 是 push 到 main 就自動部署）。
 
 ## 10. 風險與回復

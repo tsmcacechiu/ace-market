@@ -718,16 +718,197 @@ table.bt.overview td:nth-child(2) {
   min-width: 12em; /* keep the state badge readable; the table scrolls sideways instead */
 }
 
+/* 策略一總覽, phone layout: one card per target instead of the wide table. */
+.state-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.state-list li + li {
+  border-top: 1px solid var(--grid);
+}
+.state-list-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 2px;
+  color: inherit;
+  text-decoration: none;
+  font-size: 13px;
+}
+.state-list-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.state-list-head .st {
+  flex: none;
+  max-width: 60%;
+}
+.state-list-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.state-list-close {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.state-list-meta {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.state-list-position {
+  color: var(--ink-2);
+}
+.state-list-alert {
+  color: var(--ink);
+}
+
+/* 訊號紀錄, phone layout: returns after 1 / 3 / 6 / 12 months side by side. */
+.signal-returns {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 2px 0;
+  font-variant-numeric: tabular-nums;
+}
+.signal-return {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--page);
+}
+.signal-return-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+.state-list-meta .bt-sub {
+  display: inline;
+  margin-left: 6px;
+}
+
 /* ---- 登入 / 使用者管理 (plan/auth/SKILL.md) ---- */
 .site-nav-inner {
   align-items: center;
+  column-gap: 16px;
+}
+.site-nav-menu {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.site-nav-links {
+  display: flex;
+  gap: 4px;
+}
+.site-nav-link {
+  flex: none;
+  white-space: nowrap;
 }
 .site-nav-account {
   margin-left: auto;
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   min-height: 44px;
+  white-space: nowrap;
+}
+.account-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.site-nav-login {
+  flex: none;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.site-nav-toggle {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.site-nav-toggle-icon {
+  font-size: 18px;
+  width: 1.2em;
+  text-align: center;
+}
+/* Narrow screens: everything folds into a hamburger menu that opens below the bar. */
+@media (max-width: 860px) {
+  .site-nav-inner {
+    flex-wrap: wrap;
+  }
+  .site-nav-toggle {
+    display: inline-flex;
+  }
+  .site-nav-login {
+    order: 1; /* bar row: ☰ on the left, 登入/登出 on the right, the menu opens below */
+    margin-left: auto;
+  }
+  .site-nav-menu {
+    order: 2;
+  }
+  .site-nav-menu {
+    display: none;
+    flex: 1 0 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding-bottom: 8px;
+    border-top: 1px solid var(--border);
+  }
+  .site-nav-menu.open {
+    display: flex;
+  }
+  .site-nav-links {
+    flex-direction: column;
+    gap: 0;
+  }
+  .site-nav-link {
+    padding: 12px 4px;
+    border-bottom: 0;
+    border-left: 2px solid transparent;
+    padding-left: 10px;
+  }
+  .site-nav-link.active {
+    border-left-color: var(--ink);
+  }
+  .site-nav-account {
+    margin-left: 0;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    padding: 10px 12px 4px;
+    border-top: 1px solid var(--border);
+    white-space: normal;
+  }
+  .site-nav-login {
+    flex: 0 1 auto; /* a long name gets cut with … instead of pushing 登出 off the bar */
+  }
+  .account-name {
+    max-width: 9em;
+  }
 }
 .account-name {
   max-width: 14em;
@@ -819,8 +1000,13 @@ table.bt.users th {
   opacity: 0.5;
   cursor: default;
 }
-@media (max-width: 640px) {
-  .account-name {
-    display: none;
-  }
+.login-error {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 8px 20px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--critical);
+  font-size: 13px;
 }
