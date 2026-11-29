@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { LEVEL_ICON } from "../components/AlertList";
+import { COMPACT_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 
 const HORIZONS = [
   ["1m", "1 個月"],
@@ -14,6 +15,58 @@ const HORIZONS = [
 const ret = (v: number | null) =>
   v === null ? <span className="muted">還沒到</span> : <span className={v >= 0 ? "chg-up" : "chg-down"}>{v > 0 ? "+" : ""}{v.toFixed(1)}%</span>;
 
+type Signal = Awaited<ReturnType<typeof api.signals>>["signals"][number];
+
+const price = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+function Backtest({ s }: { s: Signal }) {
+  if (!s.backtest) return <span className="muted">–</span>;
+  const b = s.backtest;
+  return (
+    <>
+      {b.win_pct_12m?.toFixed(0)}% · {b.median_12m !== null && b.median_12m > 0 ? "+" : ""}
+      {b.median_12m?.toFixed(1)}%
+      <span className="bt-sub">
+        {b.pooled ? `${b.group}合計 · ` : ""}n={b.n}
+      </span>
+    </>
+  );
+}
+
+/** Phone layout: one card per signal, the four horizons in a small grid. */
+function SignalList({ signals }: { signals: Signal[] }) {
+  return (
+    <ul className="state-list">
+      {signals.map((s) => (
+        <li key={`${s.target}-${s.date}-${s.kind}`}>
+          <Link to={`/index/${s.target}`} className="state-list-row">
+            <span className="state-list-head">
+              <span className="state-list-name">{s.name}</span>
+              <span className="small muted">{s.date}</span>
+            </span>
+            <span className="state-list-alert">
+              {LEVEL_ICON[s.level]} {s.title}
+              {s.sent ? <span className="muted"> · 已推播</span> : null}
+            </span>
+            <span className="state-list-meta">當天收盤 {price(s.price)}</span>
+            <span className="signal-returns">
+              {HORIZONS.map(([k, label]) => (
+                <span key={k} className="signal-return">
+                  <span className="signal-return-label">{label}後</span>
+                  {ret(s.returns[k])}
+                </span>
+              ))}
+            </span>
+            <span className="state-list-meta">
+              回測 12 個月上漲：<Backtest s={s} />
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** 訊號紀錄 (SKILL.md §9.6): real alerts and what happened after, next to the backtest. */
 export function SignalsPage() {
   const [all, setAll] = useState(false);
@@ -21,6 +74,7 @@ export function SignalsPage() {
     queryKey: ["signals", all],
     queryFn: () => api.signals(all ? "all" : "action"),
   });
+  const compact = useMediaQuery(COMPACT_QUERY);
 
   return (
     <div className="page">
@@ -40,6 +94,8 @@ export function SignalsPage() {
         <section className="card">
           {data.signals.length === 0 ? (
             <p className="muted">還沒有紀錄。每天資料更新後，只要有提示就會記在這裡。</p>
+          ) : compact ? (
+            <SignalList signals={data.signals} />
           ) : (
             <div className="table-scroll">
               <table className="bt">
@@ -63,22 +119,12 @@ export function SignalsPage() {
                           {s.sent ? " · 已推播" : ""}
                         </span>
                       </td>
-                      <td>{s.price.toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
+                      <td>{price(s.price)}</td>
                       {HORIZONS.map(([k]) => (
                         <td key={k}>{ret(s.returns[k])}</td>
                       ))}
                       <td>
-                        {s.backtest ? (
-                          <>
-                            {s.backtest.win_pct_12m?.toFixed(0)}% · {s.backtest.median_12m !== null && s.backtest.median_12m > 0 ? "+" : ""}
-                            {s.backtest.median_12m?.toFixed(1)}%
-                            <span className="bt-sub">
-                              {s.backtest.pooled ? `${s.backtest.group}合計 · ` : ""}n={s.backtest.n}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="muted">–</span>
-                        )}
+                        <Backtest s={s} />
                       </td>
                     </tr>
                   ))}
