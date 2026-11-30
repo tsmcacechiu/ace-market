@@ -177,6 +177,9 @@ def require_admin_or_api_key(
     """A valid X-API-Key header, or else a signed-in admin (same 401 / 403 as require_admin).
     Returns None for key access."""
     if key:
+        if not config.JOBS_API_KEY:
+            log.warning("blocked %s: API key sent but JOBS_API_KEY is not set (503)", request.url.path)
+            raise HTTPException(503, "API key access is not configured on the server (JOBS_API_KEY unset)")
         if valid_jobs_api_key(key):
             log.info("%s via API key", request.url.path)
             return None

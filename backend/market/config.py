@@ -120,7 +120,8 @@ SESSION_DAYS = int(os.environ.get("SESSION_DAYS", "30"))
 # Machine access to POST /api/jobs/run (cron, scripts, Swagger) without signing in: send the key
 # in the X-API-Key header (Swagger: Authorize). A secret, set it in backend/.env / Render.
 # Unset = only a signed-in admin can start a job.
-JOBS_API_KEY = os.environ.get("JOBS_API_KEY", "").strip()
+# Surrounding quotes are dropped: a value pasted as "key" in a dashboard still works.
+JOBS_API_KEY = os.environ.get("JOBS_API_KEY", "").strip().strip("'\"").strip()
 # The session cookie is Secure (HTTPS only) unless this is 0 — set 0 for local http dev.
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "1").lower() not in ("0", "false", "no")
 
