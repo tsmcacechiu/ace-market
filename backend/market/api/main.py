@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import logging
+import os
 import threading
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
@@ -50,6 +51,10 @@ async def lifespan(_: FastAPI):
     init_db()
     # Never log the key itself; its length is enough to spot a missing or mangled value.
     log.info("jobs API key: %s", f"set ({len(config.JOBS_API_KEY)} chars)" if config.JOBS_API_KEY else "NOT set")
+    if not config.JOBS_API_KEY:
+        # Names only (repr shows stray spaces), never values: finds a typo'd or mis-pasted variable.
+        similar = sorted(repr(k) for k in os.environ if "JOB" in k.upper() or "API" in k.upper())
+        log.warning("JOBS_API_KEY not found; similar environment variable names: %s", similar or "none")
     warm = asyncio.create_task(asyncio.to_thread(_warm_dashboard))  # first page load is fast too
     task = asyncio.create_task(scheduler.run_forever(on_job_done=_warm_dashboard)) if SCHEDULE_ENABLED else None
     yield
