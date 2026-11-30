@@ -24,7 +24,7 @@ services:
         value: https://ace-market.vercel.app
       - key: GOOGLE_CLIENT_ID # Google sign-in (plan/auth/SKILL.md §4.5); OAuth client ID of type "Web application"
         sync: false
-      - key: JOBS_API_KEY_SHA256 # sha256 (hex) of the X-API-Key for POST /api/jobs/run; see market/config.py
+      - key: JOBS_API_KEY # X-API-Key for POST /api/jobs/run (cron, Swagger); a secret
         sync: false
       - key: GMAIL_USER # 策略一 email alerts sender (plan/auth/SKILL.md §4.6)
         sync: false

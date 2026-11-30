@@ -118,10 +118,9 @@ SITE_URL = os.environ.get("SITE_URL", "").strip().rstrip("/")
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
 SESSION_DAYS = int(os.environ.get("SESSION_DAYS", "30"))
 # Machine access to POST /api/jobs/run (cron, scripts, Swagger) without signing in: send the key
-# in the X-API-Key header. Only its sha256 (hex) is stored here, never the key itself:
-#   python3 -c "import hashlib,getpass;print(hashlib.sha256(getpass.getpass().encode()).hexdigest())"
+# in the X-API-Key header (Swagger: Authorize). A secret, set it in backend/.env / Render.
 # Unset = only a signed-in admin can start a job.
-JOBS_API_KEY_SHA256 = os.environ.get("JOBS_API_KEY_SHA256", "").strip().lower()
+JOBS_API_KEY = os.environ.get("JOBS_API_KEY", "").strip()
 # The session cookie is Secure (HTTPS only) unless this is 0 — set 0 for local http dev.
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "1").lower() not in ("0", "false", "no")
 
