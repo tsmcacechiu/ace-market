@@ -123,8 +123,11 @@ def _run_job_and_warm(full: bool) -> None:
 
 
 @app.post("/api/jobs/run", status_code=202)
-def run_job(background: BackgroundTasks, full: bool = False, _: User = Depends(auth.require_admin)) -> dict:
-    """Fetch the latest data now (same as the daily job). Poll /api/jobs/latest for the result."""
+def run_job(
+    background: BackgroundTasks, full: bool = False, _: User | None = Depends(auth.require_admin_or_api_key)
+) -> dict:
+    """Fetch the latest data now (same as the daily job). Poll /api/jobs/latest for the result.
+    Needs a signed-in admin or the X-API-Key header."""
     if daily.is_running():
         raise HTTPException(409, "A job is already running")
     background.add_task(_run_job_and_warm, full)
