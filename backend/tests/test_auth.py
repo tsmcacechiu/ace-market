@@ -211,4 +211,5 @@ def test_jobs_api_key_disabled_when_unset(db, monkeypatch):
 
     monkeypatch.setattr(config, "JOBS_API_KEY", "")
     assert client().post("/api/jobs/run", headers={"X-API-Key": ""}).status_code == 401
-    assert client().post("/api/jobs/run", headers={"X-API-Key": "anything"}).status_code == 401
+    r = client().post("/api/jobs/run", headers={"X-API-Key": "anything"})
+    assert r.status_code == 503 and "JOBS_API_KEY unset" in r.json()["detail"]

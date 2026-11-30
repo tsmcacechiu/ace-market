@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from market import auth
+from market import auth, config
 from market.config import (
     COOKIE_SECURE,
     CORS_ORIGINS,
@@ -48,6 +48,8 @@ log = logging.getLogger("market.api")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    # Never log the key itself; its length is enough to spot a missing or mangled value.
+    log.info("jobs API key: %s", f"set ({len(config.JOBS_API_KEY)} chars)" if config.JOBS_API_KEY else "NOT set")
     warm = asyncio.create_task(asyncio.to_thread(_warm_dashboard))  # first page load is fast too
     task = asyncio.create_task(scheduler.run_forever(on_job_done=_warm_dashboard)) if SCHEDULE_ENABLED else None
     yield
