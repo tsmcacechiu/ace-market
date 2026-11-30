@@ -189,7 +189,7 @@ def test_redirect_mode_errors_go_back_with_a_reason(db, monkeypatch):
 def test_jobs_run_accepts_api_key(db, monkeypatch):
     from market import config
 
-    monkeypatch.setattr(config, "JOBS_API_KEY_SHA256", auth.hash_token("s3cret"))
+    monkeypatch.setattr(config, "JOBS_API_KEY", "s3cret")
     monkeypatch.setattr(main.daily, "is_running", lambda: False)
     monkeypatch.setattr(main, "_run_job_and_warm", lambda full: None)
 
@@ -209,6 +209,6 @@ def test_jobs_run_accepts_api_key(db, monkeypatch):
 def test_jobs_api_key_disabled_when_unset(db, monkeypatch):
     from market import config
 
-    monkeypatch.setattr(config, "JOBS_API_KEY_SHA256", "")
+    monkeypatch.setattr(config, "JOBS_API_KEY", "")
     assert client().post("/api/jobs/run", headers={"X-API-Key": ""}).status_code == 401
     assert client().post("/api/jobs/run", headers={"X-API-Key": "anything"}).status_code == 401

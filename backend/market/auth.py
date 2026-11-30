@@ -161,12 +161,12 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False, description="J
 
 
 def valid_jobs_api_key(key: str | None) -> bool:
-    """True when `key` hashes to JOBS_API_KEY_SHA256 (constant-time compare). Always False when
-    no key is configured."""
-    expected = config.JOBS_API_KEY_SHA256
+    """True when `key` equals JOBS_API_KEY. Both sides are hashed first so the constant-time
+    compare also hides the key's length. Always False when no key is configured."""
+    expected = config.JOBS_API_KEY
     if not key or not expected:
         return False
-    return hmac.compare_digest(hash_token(key), expected)
+    return hmac.compare_digest(hash_token(key), hash_token(expected))
 
 
 def require_admin_or_api_key(
