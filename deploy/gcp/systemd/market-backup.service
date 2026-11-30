@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily pg_dump of the market database
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=postgres
+EnvironmentFile=-/etc/market/backup.env
+ExecStart=/opt/market/deploy/gcp/backup.sh
