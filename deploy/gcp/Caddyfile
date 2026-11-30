@@ -1,0 +1,10 @@
+# Rendered to /etc/caddy/Caddyfile by bootstrap.sh / deploy.sh (__API_HOST__ = /etc/market/api-host,
+# e.g. 34-82-1-2.sslip.io). Caddy gets and renews the Let's Encrypt certificate by itself.
+__API_HOST__ {
+	# Compress JSON: the free tier includes only 1 GB/month of egress from North America.
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:8000
+
+	header Strict-Transport-Security "max-age=31536000"
+}

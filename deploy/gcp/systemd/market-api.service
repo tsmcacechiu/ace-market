@@ -1,0 +1,29 @@
+[Unit]
+Description=Market API (FastAPI + in-process daily job scheduler)
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=market
+Group=market
+WorkingDirectory=/opt/market/backend
+EnvironmentFile=/etc/market/market.env
+Environment=TZ=Asia/Taipei PYTHONUNBUFFERED=1
+# One worker only: every worker would start its own scheduler and run the job again.
+ExecStart=/opt/market/backend/.venv/bin/uvicorn market.api.main:app \
+    --host 127.0.0.1 --port 8000 --workers 1 \
+    --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=always
+RestartSec=5
+
+# If the job runs away, kill the API rather than starve Postgres.
+MemoryMax=700M
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

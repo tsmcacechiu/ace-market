@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily pg_dump of the market database (after the 06:30 job)
+
+[Timer]
+# Server timezone is Asia/Taipei (bootstrap.sh).
+OnCalendar=*-*-* 07:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
