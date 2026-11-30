@@ -8,16 +8,19 @@
 """
 
 import hashlib
+import hmac
 import logging
 import secrets
 import threading
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request, Security
+from fastapi.security import APIKeyHeader
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
+from market import config
 from market.config import GOOGLE_CLIENT_ID, SESSION_DAYS
 from market.db import SessionLocal
 from market.models import User, UserSession
@@ -150,6 +153,36 @@ def require_admin(request: Request, user: User = Depends(require_member)) -> Use
         log.info("blocked %s: user=%s not admin (403)", request.url.path, user.id)
         raise HTTPException(403, "admin only")
     return user
+
+
+# auto_error=False: a missing header falls through to the session check. Declaring it as a security
+# scheme also gives Swagger an "Authorize" button for the key.
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False, description="Jobs API key")
+
+
+def valid_jobs_api_key(key: str | None) -> bool:
+    """True when `key` hashes to JOBS_API_KEY_SHA256 (constant-time compare). Always False when
+    no key is configured."""
+    expected = config.JOBS_API_KEY_SHA256
+    if not key or not expected:
+        return False
+    return hmac.compare_digest(hash_token(key), expected)
+
+
+def require_admin_or_api_key(
+    request: Request,
+    key: str | None = Security(api_key_header),
+    user: User | None = Depends(current_user),
+) -> User | None:
+    """A valid X-API-Key header, or else a signed-in admin (same 401 / 403 as require_admin).
+    Returns None for key access."""
+    if key:
+        if valid_jobs_api_key(key):
+            log.info("%s via API key", request.url.path)
+            return None
+        log.info("blocked %s: bad API key (401)", request.url.path)
+        raise HTTPException(401, "invalid API key")
+    return require_admin(request, require_member(request, user))
 
 
 def user_dict(user: User, admin_view: bool = False) -> dict:

@@ -184,3 +184,31 @@ def test_redirect_mode_errors_go_back_with_a_reason(db, monkeypatch):
 
     monkeypatch.setattr(main, "GOOGLE_CLIENT_ID", "")
     assert _redirect_sign_in(client(), "alice").headers["location"] == "/?login_error=not_configured"
+
+
+def test_jobs_run_accepts_api_key(db, monkeypatch):
+    from market import config
+
+    monkeypatch.setattr(config, "JOBS_API_KEY_SHA256", auth.hash_token("s3cret"))
+    monkeypatch.setattr(main.daily, "is_running", lambda: False)
+    monkeypatch.setattr(main, "_run_job_and_warm", lambda full: None)
+
+    r = client().post("/api/jobs/run", headers={"X-API-Key": "s3cret"})
+    assert r.status_code == 202 and r.json() == {"status": "started", "full": False}
+    r = client().post("/api/jobs/run", headers={"X-API-Key": "wrong"})
+    assert r.status_code == 401 and r.json()["detail"] == "invalid API key"
+    assert client().post("/api/jobs/run").status_code == 401  # no key, not signed in
+
+    # A signed-in admin still works without a key; a pending member does not.
+    a, _ = sign_in("alice")
+    assert a.post("/api/jobs/run").status_code == 202
+    b, _ = sign_in("bob")
+    assert b.post("/api/jobs/run").status_code == 403
+
+
+def test_jobs_api_key_disabled_when_unset(db, monkeypatch):
+    from market import config
+
+    monkeypatch.setattr(config, "JOBS_API_KEY_SHA256", "")
+    assert client().post("/api/jobs/run", headers={"X-API-Key": ""}).status_code == 401
+    assert client().post("/api/jobs/run", headers={"X-API-Key": "anything"}).status_code == 401
